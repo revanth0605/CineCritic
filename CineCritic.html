@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CineCritic — Movie Reviews & Ratings</title>
+  <meta name="description" content="A beautiful single‑file movie review & rating site built with Tailwind CSS and vanilla JavaScript. Search, filter, rate, and review with localStorage persistence." />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          boxShadow: {
+            soft: '0 10px 25px -10px rgba(0,0,0,0.25)',
+          },
+          keyframes: {
+            pop: {
+              '0%': { transform: 'scale(.97)', opacity: .8 },
+              '100%': { transform: 'scale(1)', opacity: 1 },
+            },
+            fadeInUp: {
+              '0%': { opacity: 0, transform: 'translateY(6px)' },
+              '100%': { opacity: 1, transform: 'translateY(0)' },
+            },
+          },
+          animation: {
+            pop: 'pop .15s ease-out',
+            fadeInUp: 'fadeInUp .25s ease-out',
+          },
+        }
+      },
+      darkMode: 'class'
+    }
+  </script>
+  <link rel="preconnect" href="https://images.unsplash.com"/>
+  <style>
+    /* Hide native scrollbar on review lists for cleaner look */
+    .scroll-smooth::-webkit-scrollbar { width: 0.5rem; height: 0.5rem; }
+    .scroll-smooth::-webkit-scrollbar-thumb { background: rgba(100,100,100,.4); border-radius: 9999px; }
+    .clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .star svg { transition: transform .08s ease; }
+    .star:hover svg { transform: scale(1.15) rotate(-3deg); }
+    .backdrop { backdrop-filter: blur(6px); }
+  </style>
+</head>
+<body class="bg-zinc-50 text-zinc-800 selection:bg-indigo-200/60 dark:bg-zinc-950 dark:text-zinc-100">
+  <!-- App Shell -->
+  <div id="app" class="min-h-screen flex flex-col">
+    <!-- Header / Nav -->
+    <header class="sticky top-0 z-30 backdrop bg-white/70 dark:bg-zinc-900/70 border-b border-black/5 dark:border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center gap-4 py-3">
+          <button id="menuBtn" class="md:hidden p-2 rounded-xl border border-black/5 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Open menu">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <a href="#" class="flex items-center gap-2 font-semibold tracking-tight text-xl">
+            <span class="inline-flex h-8 w-8 rounded-2xl bg-indigo-600 text-white items-center justify-center shadow-soft">🎬</span>
+            <span>CineCritic</span>
+          </a>
+          <div class="ml-auto hidden md:flex items-center gap-3">
+            <div class="relative">
+              <input id="search" type="search" placeholder="Search movies…" class="peer w-72 rounded-2xl pl-10 pr-4 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10 placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-indigo-500/60" />
+              <svg class="absolute left-3 top-2.5 h-4 w-4 text-zinc-400 peer-focus:text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"/></svg>
+            </div>
+            <select id="genreFilter" class="rounded-2xl py-2 px-3 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10">
+              <option value="all">All Genres</option>
+            </select>
+            <select id="sortSelect" class="rounded-2xl py-2 px-3 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10">
+              <option value="rating-desc">Top Rated</option>
+              <option value="rating-asc">Lowest Rated</option>
+              <option value="newest">Newest</option>
+              <option value="most-reviews">Most Reviewed</option>
+              <option value="title-asc">Title A→Z</option>
+            </select>
+            <button id="addMovieBtn" class="rounded-2xl py-2 px-3 bg-indigo-600 text-white hover:bg-indigo-500 shadow-soft">+ Add Movie</button>
+            <button id="themeToggle" class="rounded-2xl p-2 border border-black/5 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Toggle theme">
+              <svg id="sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5 hidden"><path fill="currentColor" d="M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12m0 4a1 1 0 0 1-1-1v-1.2a1 1 0 1 1 2 0V21a1 1 0 0 1-1 1M12 3.2a1 1 0 0 1-1-1V1a1 1 0 1 1 2 0v1.2a1 1 0 0 1-1 1M4.22 5.64a1 1 0 0 1 0-1.41L4.8 3.65a1 1 0 1 1 1.42 1.42l-.58.58a1 1 0 0 1-1.42 0m13.56 12.72a1 1 0 0 1 0 1.41l-.58.58a1 1 0 0 1-1.42-1.42l.58-.58a1 1 0 0 1 1.42 0M3.2 12a1 1 0 0 1-1-1H1a1 1 0 1 1 0-2h1.2a1 1 0 0 1 2 0 1 1 0 0 1-1 1M22 11a1 1 0 1 1 0 2h-1.2a1 1 0 0 1-2 0 1 1 0 0 1 1-1zM4.22 18.36a1 1 0 0 1 1.42 0l.58.58a1 1 0 0 1-1.42 1.42l-.58-.58a1 1 0 0 1 0-1.42m13.56-12.72a1 1 0 0 1 1.42 0l.58.58a1 1 0 1 1-1.42 1.42l-.58-.58a1 1 0 0 1 0-1.42"/></svg>
+              <svg id="moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-5 w-5"><path fill="currentColor" d="M11.03 2.03a1 1 0 0 1 1.19 1.23A9 9 0 1 0 20.74 12a1 1 0 0 1 1.23-1.19 11 11 0 1 1-10.94-8.78"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="md:hidden pb-3 space-y-3" id="mobilePanel" hidden>
+          <input id="searchMobile" type="search" placeholder="Search movies…" class="w-full rounded-2xl pl-10 pr-4 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10 placeholder:text-zinc-400 outline-none focus:ring-2 focus:ring-indigo-500/60" />
+          <div class="flex gap-3">
+            <select id="genreFilterMobile" class="flex-1 rounded-2xl py-2 px-3 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"></select>
+            <select id="sortSelectMobile" class="flex-1 rounded-2xl py-2 px-3 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"></select>
+          </div>
+          <div class="flex gap-3">
+            <button id="addMovieBtnMobile" class="flex-1 rounded-2xl py-2 px-3 bg-indigo-600 text-white hover:bg-indigo-500 shadow-soft">+ Add Movie</button>
+            <button id="themeToggleMobile" class="rounded-2xl p-2 border flex-0 border-black/5 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Toggle theme">🌗</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hero -->
+    <section class="relative overflow-hidden">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+        <div class="grid md:grid-cols-2 items-center gap-8">
+          <div class="space-y-4">
+            <div class="inline-flex items-center gap-2 bg-indigo-600/10 text-indigo-700 dark:text-indigo-300 border border-indigo-600/20 rounded-2xl px-3 py-1 w-fit">
+              <span class="text-sm">Rate. Review. Discover.</span>
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight">Your beautifully simple movie review hub</h1>
+            <p class="text-zinc-600 dark:text-zinc-300 max-w-prose">Search your favorites, filter by genre, sort by rating, and leave reviews that persist on your device. No frameworks, no build step—just pure HTML + Tailwind + JavaScript in one file.</p>
+            <div class="flex gap-3">
+              <a href="#grid" class="rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 shadow-soft">Browse Movies</a>
+              <button id="quickAdd" class="rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white px-4 py-2 dark:bg-white dark:text-zinc-900">Add Your First Review</button>
+            </div>
+          </div>
+          <div class="relative">
+            <div class="rounded-3xl overflow-hidden shadow-soft border border-black/5 dark:border-white/10">
+              <img class="w-full h-64 object-cover" alt="Cinema stills collage" src="https://images.unsplash.com/photo-1517602302552-471fe67acf66?q=80&w=1600&auto=format&fit=crop"/>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grid -->
+    <main id="grid" class="flex-1">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div id="cards" class="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6"></div>
+        <p id="emptyState" class="hidden text-center py-16 text-zinc-500">No movies match your filters. Try clearing your search or adding a new movie.</p>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-black/5 dark:border-white/5">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-sm text-zinc-500 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div>Made with ❤️ — Single‑file demo.</div>
+        <div class="flex items-center gap-4">
+          <a class="hover:text-zinc-700 dark:hover:text-zinc-300" href="#">Terms</a>
+          <span aria-hidden>•</span>
+          <a class="hover:text-zinc-700 dark:hover:text-zinc-300" href="#">Privacy</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Add Movie Modal -->
+  <div id="movieModal" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/50 backdrop"></div>
+    <div class="relative max-w-xl mx-auto mt-24 p-6 bg-white dark:bg-zinc-900 rounded-3xl shadow-soft border border-black/5 dark:border-white/10 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-xl font-semibold">Add a Movie</h3>
+        <button class="p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" data-close="#movieModal" aria-label="Close">✕</button>
+      </div>
+      <form id="movieForm" class="space-y-4">
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="text-sm text-zinc-500">Title</label>
+            <input required name="title" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"/>
+          </div>
+          <div>
+            <label class="text-sm text-zinc-500">Year</label>
+            <input required type="number" min="1900" max="2100" name="year" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"/>
+          </div>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label class="text-sm text-zinc-500">Genres (comma‑separated)</label>
+            <input required name="genres" placeholder="Drama, Thriller" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"/>
+          </div>
+          <div>
+            <label class="text-sm text-zinc-500">Poster URL</label>
+            <input name="poster" placeholder="https://…" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"/>
+          </div>
+        </div>
+        <div>
+          <label class="text-sm text-zinc-500">Synopsis</label>
+          <textarea name="overview" rows="3" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-3">
+          <button type="button" data-close="#movieModal" class="rounded-2xl px-4 py-2 border border-black/5 dark:border-white/10">Cancel</button>
+          <button class="rounded-2xl px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-500">Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reviews Modal -->
+  <div id="reviewsModal" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-black/50 backdrop"></div>
+    <div class="relative max-w-2xl mx-auto mt-20 p-0 bg-white dark:bg-zinc-900 rounded-3xl shadow-soft border border-black/5 dark:border-white/10 animate-pop">
+      <div class="p-5 border-b border-black/5 dark:border-white/10 flex items-center justify-between">
+        <h3 id="reviewsTitle" class="text-xl font-semibold">Reviews</h3>
+        <button class="p-2 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" data-close="#reviewsModal" aria-label="Close">✕</button>
+      </div>
+      <div class="p-5 grid md:grid-cols-2 gap-6">
+        <div>
+          <div id="reviewsList" class="space-y-3 max-h-72 overflow-auto pr-2 scroll-smooth"></div>
+        </div>
+        <div>
+          <h4 class="font-semibold mb-2">Add a Review</h4>
+          <form id="reviewForm" class="space-y-3">
+            <input type="hidden" name="movieId"/>
+            <div>
+              <label class="text-sm text-zinc-500">Your name</label>
+              <input name="author" placeholder="Anonymous" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"/>
+            </div>
+            <div>
+              <label class="text-sm text-zinc-500">Your rating</label>
+              <div class="mt-1 flex gap-1" id="reviewStars" aria-label="Rate from 1 to 5 stars"></div>
+            </div>
+            <div>
+              <label class="text-sm text-zinc-500">Your review</label>
+              <textarea required name="content" rows="3" class="w-full mt-1 rounded-2xl px-3 py-2 bg-zinc-100/80 dark:bg-zinc-800/80 border border-black/5 dark:border-white/10"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-3">
+              <button type="button" data-close="#reviewsModal" class="rounded-2xl px-4 py-2 border border-black/5 dark:border-white/10">Close</button>
+              <button class="rounded-2xl px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-500">Submit Review</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <template id="cardTpl">
+    <article class="group rounded-3xl overflow-hidden border border-black/5 dark:border-white/10 bg-white/80 dark:bg-zinc-900/60 shadow-soft hover:shadow-lg hover:-translate-y-0.5 transition duration-200">
+      <div class="relative">
+        <img class="h-56 w-full object-cover"/>
+        <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
+        <div class="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-3">
+          <div>
+            <h3 class="text-white text-lg font-semibold drop-shadow-sm"></h3>
+            <p class="text-white/80 text-sm"></p>
+          </div>
+          <div class="text-right">
+            <div class="flex items-center justify-end gap-1 text-yellow-400" data-stars></div>
+            <div class="text-white/80 text-xs" data-meta></div>
+          </div>
+        </div>
+      </div>
+      <div class="p-4 space-y-3">
+        <p class="text-sm text-zinc-600 dark:text-zinc-300 clamped" data-overview></p>
+        <div class="flex flex-wrap gap-2" data-genres></div>
+        <div class="flex gap-2">
+          <button class="flex-1 rounded-2xl px-3 py-2 bg-zinc-100 dark:bg-zinc-800 border border-black/5 dark:border-white/10 hover:bg-zinc-200/80 dark:hover:bg-zinc-700" data-read>Read Reviews</button>
+          <button class="flex-1 rounded-2xl px-3 py-2 bg-indigo-600 text-white hover:bg-indigo-500" data-rate>Rate</button>
+        </div>
+        <div class="hidden" data-quickrate></div>
+      </div>
+    </article>
+  </template>
+
+  <template id="badgeTpl">
+    <span class="text-xs px-2 py-1 rounded-full border border-black/5 dark:border-white/10 bg-zinc-100/80 dark:bg-zinc-800/80"></span>
+  </template>
+
+  <template id="reviewTpl">
+    <div class="p-3 rounded-2xl border border-black/5 dark:border-white/10 bg-zinc-50 dark:bg-zinc-900/50 animate-fadeInUp">
+      <div class="flex items-center justify-between mb-1">
+        <div class="font-medium"></div>
+        <div class="flex items-center gap-1 text-yellow-400" data-stars></div>
+      </div>
+      <p class="text-sm text-zinc-600 dark:text-zinc-300"></p>
+      <div class="text-xs text-zinc-400 mt-2" data-date></div>
+    </div>
+  </template>
+
+  <script>
+  // --- Utilities ---
+  const $ = (s, el = document) => el.querySelector(s)
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s))
+  const uid = () => Math.random().toString(36).slice(2)
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
+  const fmt = new Intl.NumberFormat()
+
+  const Storage = {
+    key: 'CineCritic.movies.v1',
+    read() {
+      try { return JSON.parse(localStorage.getItem(this.key)) || null } catch { return null }
+    },
+    write(data) { localStorage.setItem(this.key, JSON.stringify(data)) },
+    reset() { localStorage.removeItem(this.key) }
+  }
+
+  const defaultMovies = [
+    {
+      id: uid(),
+      title: 'Inception', year: 2010,
+      genres: ['Sci‑Fi', 'Thriller'],
+      overview: 'A thief who steals corporate secrets through dream‑sharing technology is given the inverse task of planting an idea into the mind of a C.E.O.',
+      poster: 'https://images.unsplash.com/photo-1524985069026-dd778a71c7b4?q=80&w=1600&auto=format&fit=crop',
+      reviews: [
+        { id: uid(), author: 'Ava', rating: 5, content: 'Mind‑bending and emotional. Zimmer score is iconic.', date: Date.now()-1000*60*60*24*400 },
+        { id: uid(), author: 'Liam', rating: 4, content: 'Complex but rewarding on rewatch.', date: Date.now()-1000*60*60*24*120 },
+      ]
+    },
+    {
+      id: uid(),
+      title: 'The Dark Knight', year: 2008,
+      genres: ['Action', 'Crime'],
+      overview: 'Batman faces the Joker, a criminal mastermind whose reign of chaos tests Gotham’s very soul.',
+      poster: 'https://images.unsplash.com/photo-1542204165-65bf26472b9b?q=80&w=1600&auto=format&fit=crop',
+      reviews: [
+        { id: uid(), author: 'Mia', rating: 5, content: 'Ledger’s Joker is unmatched. Taut and relentless.', date: Date.now()-1000*60*60*24*1500 },
+        { id: uid(), author: 'Ethan', rating: 5, content: 'Peak comic‑book cinema.', date: Date.now()-1000*60*60*24*800 },
+        { id: uid(), author: 'Zoe', rating: 4, content: 'A bit long, but brilliant.', date: Date.now()-1000*60*60*24*300 },
+      ]
+    },
+    {
+      id: uid(),
+      title: 'La La Land', year: 2016,
+      genres: ['Romance', 'Drama'],
+      overview: 'An aspiring actress and a jazz musician pursue their dreams in Los Angeles.',
+      poster: 'https://images.unsplash.com/photo-1505238680356-667803448bb6?q=80&w=1600&auto=format&fit=crop',
+      reviews: [
+        { id: uid(), author: 'Ivy', rating: 4, content: 'Bittersweet and gorgeous. The ending stays with you.', date: Date.now()-1000*60*60*24*600 },
+      ]
+    },
+  ]
+
+  let movies = Storage.read() || defaultMovies
+
+  // --- Theme ---
+  const theme = {
+    get() { return localStorage.getItem('CineCritic.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') },
+    set(v) { localStorage.setItem('CineCritic.theme', v) }
+  }
+  const applyTheme = () => {
+    const t = theme.get()
+    document.documentElement.classList.toggle('dark', t === 'dark')
+    $('#sun').classList.toggle('hidden', t !== 'light')
+    $('#moon').classList.toggle('hidden', t !== 'dark')
+  }
+  applyTheme()
+
+  // --- Rendering ---
+  const genresSet = new Set()
+  const avgRating = (m) => m.reviews.length ? (m.reviews.reduce((a, r) => a + r.rating, 0) / m.reviews.length) : 0
+
+  function renderStars(container, rating, size=4) {
+    container.innerHTML = ''
+    const full = Math.floor(rating)
+    const half = rating % 1 >= 0.5
+    const total = 5
+    for (let i=0; i<total; i++) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('viewBox','0 0 24 24'); svg.classList.add('h-' + size, 'w-' + size)
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('d','M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27z')
+      if (i < full) { svg.classList.add('text-yellow-400'); path.setAttribute('fill','currentColor') }
+      else if (i === full && half) { svg.classList.add('text-yellow-400'); path.setAttribute('fill','currentColor'); svg.style.clipPath='inset(0 50% 0 0)' }
+      else { svg.classList.add('text-zinc-300'); path.setAttribute('fill','currentColor') }
+      svg.appendChild(path)
+      container.appendChild(svg)
+    }
+  }
+
+  function renderGenresSelects() {
+    const selects = ['#genreFilter','#genreFilterMobile']
+    const opts = ['<option value="all">All Genres</option>', ...[...genresSet].sort().map(g=>`<option value="${g}">${g}</option>`)]
+    selects.forEach(id => { const el = $(id); if (!el) return; el.innerHTML = opts.join('') })
+    const sortOpts = [
+      ['rating-desc','Top Rated'], ['rating-asc','Lowest Rated'], ['newest','Newest'], ['most-reviews','Most Reviewed'], ['title-asc','Title A→Z']
+    ].map(([v,l])=>`<option value="${v}">${l}</option>`)
+    $('#sortSelectMobile').innerHTML = sortOpts.join('')
+  }
+
+  function card(m) {
+    const tpl = $('#cardTpl').content.cloneNode(true)
+    const img = tpl.querySelector('img'); img.src = m.poster || 'https://images.unsplash.com/photo-1524985069026-dd778a71c7b4?q=80&w=1600&auto=format&fit=crop'
+    const title = tpl.querySelector('h3'); title.textContent = m.title
+    tpl.querySelector('p').textContent = m.year
+    const meta = tpl.querySelector('[data-meta]')
+    meta.textContent = `${avgRating(m).toFixed(1)} • ${m.reviews.length} review${m.reviews.length!==1?'s':''}`
+    renderStars(tpl.querySelector('[data-stars]'), avgRating(m), 4)
+    tpl.querySelector('[data-overview]').textContent = m.overview
+
+    const genresWrap = tpl.querySelector('[data-genres]')
+    m.genres.forEach(g => { genresSet.add(g); const b = $('#badgeTpl').content.cloneNode(true); b.querySelector('span').textContent = g; genresWrap.appendChild(b) })
+
+    // Listeners
+    tpl.querySelector('[data-read]').addEventListener('click', () => openReviews(m.id))
+    tpl.querySelector('[data-rate]').addEventListener('click', (e) => toggleQuickRate(e.currentTarget, m.id))
+
+    const quick = tpl.querySelector('[data-quickrate]')
+    quick.innerHTML = quickRateHTML(m.id)
+
+    return tpl
+  }
+
+  function quickRateHTML(id) {
+    return `<div class="mt-2 p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-black/5 dark:border-white/10">
+      <div class="text-sm mb-2">Tap a star to rate</div>
+      <div class="flex gap-1" data-qr-stars="${id}"></div>
+    </div>`
+  }
+
+  function toggleQuickRate(btn, id) {
+    const wrap = btn.closest('article').querySelector('[data-quickrate]')
+    wrap.classList.toggle('hidden')
+    const starWrap = wrap.querySelector('[data-qr-stars]')
+    if (!starWrap.hasChildNodes()) buildInteractiveStars(starWrap, (val)=>{ addReview(id, { author:'You', rating: val, content:'(rating)', date: Date.now() }); wrap.classList.add('hidden') })
+  }
+
+  function buildInteractiveStars(container, onSelect, initial=0) {
+    container.innerHTML = ''
+    for (let i=1; i<=5; i++) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'star p-1 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800'
+      btn.setAttribute('aria-label', `Rate ${i} star${i>1?'s':''}`)
+      btn.innerHTML = `<svg class="h-6 w-6 ${i<=initial?'text-yellow-400':'text-zinc-300'}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27z"/></svg>`
+      btn.addEventListener('mouseenter', ()=>{
+        $$('.star svg', container).forEach((s,idx)=> s.classList.toggle('text-yellow-400', idx<i))
+      })
+      btn.addEventListener('mouseleave', ()=>{
+        $$('.star svg', container).forEach((s,idx)=> s.classList.toggle('text-yellow-400', idx<initial))
+        $$('.star svg', container).forEach((s,idx)=> s.classList.toggle('text-zinc-300', idx>=initial))
+      })
+      btn.addEventListener('click', ()=>{ initial = i; onSelect(i) })
+      container.appendChild(btn)
+    }
+  }
+
+  function render() {
+    genresSet.clear()
+    const container = $('#cards')
+    container.innerHTML = ''
+
+    let q = ($('#search').value || $('#searchMobile').value || '').trim().toLowerCase()
+    let genre = ($('#genreFilter').value || $('#genreFilterMobile').value || 'all')
+    let sort = ($('#sortSelect').value || $('#sortSelectMobile').value || 'rating-desc')
+
+    let items = movies.filter(m =>
+      (!q || m.title.toLowerCase().includes(q)) &&
+      (genre === 'all' || m.genres.includes(genre))
+    )
+
+    items.sort((a,b)=>{
+      switch (sort) {
+        case 'rating-asc': return avgRating(a) - avgRating(b)
+        case 'rating-desc': return avgRating(b) - avgRating(a)
+        case 'newest': return b.year - a.year
+        case 'most-reviews': return b.reviews.length - a.reviews.length
+        case 'title-asc': return a.title.localeCompare(b.title)
+        default: return 0
+      }
+    })
+
+    items.forEach(m => container.appendChild(card(m)))
+    renderGenresSelects()
+
+    $('#emptyState').classList.toggle('hidden', items.length !== 0)
+  }
+
+  function persist() { Storage.write(movies) }
+
+  function openModal(sel) { const m = $(sel); m.classList.remove('hidden'); m.querySelector('[data-close]')?.focus() }
+  function closeModal(sel) { $(sel).classList.add('hidden') }
+
+  function openReviews(movieId) {
+    const m = movies.find(x=>x.id===movieId)
+    $('#reviewsTitle').textContent = `${m.title} — ${m.year}`
+    $('#reviewForm [name=movieId]').value = m.id
+
+    const list = $('#reviewsList')
+    list.innerHTML = ''
+    if (!m.reviews.length) list.innerHTML = '<p class="text-sm text-zinc-500">No reviews yet. Be the first!</p>'
+    m.reviews.slice().sort((a,b)=>b.date-a.date).forEach(r=>{
+      const tpl = $('#reviewTpl').content.cloneNode(true)
+      tpl.querySelector('.font-medium').textContent = r.author || 'Anonymous'
+      tpl.querySelector('p').textContent = r.content
+      renderStars(tpl.querySelector('[data-stars]'), r.rating, 4)
+      tpl.querySelector('[data-date]').textContent = new Date(r.date).toLocaleDateString()
+      list.appendChild(tpl)
+    })
+    openModal('#reviewsModal')
+  }
+
+  function addReview(movieId, review) {
+    const m = movies.find(x=>x.id===movieId)
+    m.reviews.push({ id: uid(), ...review })
+    persist(); render()
+  }
+
+  // --- Event Wiring ---
+  document.addEventListener('DOMContentLoaded', ()=>{
+    // Initial render
+    render()
+
+    // Search/filter/sort events
+    ;['#search','#searchMobile','#genreFilter','#genreFilterMobile','#sortSelect','#sortSelectMobile'].forEach(id=>{
+      const el = $(id); if (el) el.addEventListener('input', render)
+      const ch = $(id); if (ch) ch.addEventListener('change', render)
+    })
+
+    // Theme toggle
+    $('#themeToggle').addEventListener('click', ()=>{ theme.set(theme.get()==='dark'?'light':'dark'); applyTheme() })
+    $('#themeToggleMobile').addEventListener('click', ()=>{ theme.set(theme.get()==='dark'?'light':'dark'); applyTheme() })
+
+    // Mobile panel
+    $('#menuBtn').addEventListener('click', ()=> $('#mobilePanel').toggleAttribute('hidden'))
+
+    // Add Movie modal
+    const openAdd = ()=> openModal('#movieModal')
+    $('#addMovieBtn').addEventListener('click', openAdd)
+    $('#addMovieBtnMobile').addEventListener('click', openAdd)
+    $('#quickAdd').addEventListener('click', openAdd)
+    $$('[data-close]').forEach(b=> b.addEventListener('click', (e)=> closeModal(e.currentTarget.getAttribute('data-close')) ))
+
+    // Add Movie form
+    $('#movieForm').addEventListener('submit', (e)=>{
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      const m = {
+        id: uid(),
+        title: String(fd.get('title')).trim() || 'Untitled',
+        year: clamp(parseInt(fd.get('year')), 1900, 2100) || new Date().getFullYear(),
+        genres: String(fd.get('genres')||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,5),
+        poster: String(fd.get('poster')).trim(),
+        overview: String(fd.get('overview')).trim().slice(0, 400),
+        reviews: []
+      }
+      movies.unshift(m)
+      persist(); render(); closeModal('#movieModal'); e.currentTarget.reset()
+    })
+
+    // Reviews form
+    const starsWrap = $('#reviewStars')
+    let chosen = 5
+    buildInteractiveStars(starsWrap, (val)=> chosen = val, 5)
+
+    $('#reviewForm').addEventListener('submit', (e)=>{
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      const movieId = String(fd.get('movieId'))
+      const review = {
+        author: (String(fd.get('author')).trim() || 'Anonymous').slice(0, 40),
+        rating: chosen,
+        content: String(fd.get('content')).trim().slice(0, 600),
+        date: Date.now(),
+      }
+      addReview(movieId, review)
+      e.currentTarget.reset(); buildInteractiveStars(starsWrap, (val)=> chosen = val, 5)
+      openReviews(movieId) // refresh modal content
+    })
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e)=>{
+      if (e.key === 'Escape') { ['#movieModal','#reviewsModal'].forEach(closeModal) }
+      if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k') { e.preventDefault(); ($('#search').value=''); $('#search').focus() }
+    })
+  })
+  </script>
+</body>
+</html>
